@@ -46,3 +46,53 @@ class Linear:
         self.weight.grad[:] = dy.T @ self._x
         self.bias.grad[:] = dy.sum(axis=0)
         return dy @ self.weight.data
+
+
+class _Activation:
+    def __init__(self):
+        self._output = None
+
+    def parameters(self) -> tuple[()]:
+        return ()
+
+    def _output_for_backward(self, dy: np.ndarray) -> np.ndarray:
+        if self._output is None:
+            raise RuntimeError("Call forward before backward")
+        if dy.shape != self._output.shape:
+            raise ValueError(
+                f"Expected dy of shape {self._output.shape}, got {dy.shape}"
+            )
+        return self._output
+
+
+class Sigmoid(_Activation):
+    """Apply the logistic sigmoid to each element."""
+
+    def forward(self, x: np.ndarray) -> np.ndarray:
+        if x.ndim != 2:
+            raise ValueError(f"Expected x of shape (batch, features), got {x.shape}")
+
+        # A nonpositive exponent keeps the exponential bounded by 1.
+        x = x.astype(float, copy=False)
+        z = np.exp(-np.abs(x))
+        self._output = np.where(x < 0, z, 1.0) / (1.0 + z)
+        return self._output
+
+    def backward(self, dy: np.ndarray) -> np.ndarray:
+        y = self._output_for_backward(dy)
+        return dy * y * (1 - y)
+
+
+class Tanh(_Activation):
+    """Apply the hyperbolic tangent to each element."""
+
+    def forward(self, x: np.ndarray) -> np.ndarray:
+        if x.ndim != 2:
+            raise ValueError(f"Expected x of shape (batch, features), got {x.shape}")
+
+        self._output = np.tanh(x, dtype=float)
+        return self._output
+
+    def backward(self, dy: np.ndarray) -> np.ndarray:
+        y = self._output_for_backward(dy)
+        return dy * (1 - y**2)

@@ -3,6 +3,8 @@ import pytest
 
 from tinynn import nn
 
+from .gradients import assert_gradient
+
 
 def test_linear_single_example():
     layer = nn.Linear(2, 1)
@@ -64,22 +66,9 @@ def test_linear_gradients_match_central_differences():
     def objective():
         return np.sum(layer.forward(x) * dy)
 
-    step = 1e-5
-    for data, grad in [
-        (x, dx),
-        (layer.weight.data, layer.weight.grad),
-        (layer.bias.data, layer.bias.grad),
-    ]:
-        numerical = np.empty_like(data)
-        for index in np.ndindex(data.shape):
-            original = data[index]
-            data[index] = original + step
-            plus = objective()
-            data[index] = original - step
-            minus = objective()
-            data[index] = original
-            numerical[index] = (plus - minus) / (2 * step)
-        np.testing.assert_allclose(grad, numerical, rtol=1e-7, atol=1e-9)
+    assert_gradient(objective, x, dx)
+    for param in layer.parameters():
+        assert_gradient(objective, param.data, param.grad)
 
 
 def test_backward_requires_forward():

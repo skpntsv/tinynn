@@ -172,6 +172,40 @@ print(model.weight.data.item(), model.bias.data.item())  # ≈ 2 и 1
 Здесь один шаг использует все три объекта. Если брать случайные мини-батчи,
 то же правило обновления даёт стохастический градиентный спуск (SGD).
 
+## Сеть из нескольких слоёв
+
+`Sequential` передаёт выход каждого слоя следующему. Например, первый
+`Linear` превращает два признака в три числа, `ReLU` заменяет отрицательные
+числа нулями, а последний `Linear` даёт одно предсказание на объект.
+
+```python
+import numpy as np
+from tinynn import nn
+from tinynn.losses import MSELoss
+
+rng = np.random.default_rng(42)
+model = nn.Sequential(
+    nn.Linear(2, 3, rng=rng),
+    nn.ReLU(),
+    nn.Linear(3, 1, rng=rng),
+)
+x = np.array([[1.0, -2.0], [-1.0, 1.0]])
+target = np.array([[2.0], [-0.5]])
+criterion = MSELoss()
+prediction = model.forward(x)
+loss = criterion.forward(prediction, target)
+d_prediction = criterion.backward()
+dx = model.backward(d_prediction)
+
+print(prediction.shape, dx.shape)  # (2, 1) (2, 2)
+print(len(model.parameters()))     # 4: веса и смещения двух слоёв
+```
+
+При обратном проходе градиент идёт от последнего `Linear` к первому.
+`ReLU` пропускает его там, где выход положителен: `dx = dy * (y > 0)`.
+В точке излома `x = 0` выбираем производную `0`. Для каждой позиции
+создаём отдельный экземпляр слоя: он хранит данные своего прямого прохода.
+
 ## Тесты
 
 Запустить тесты, включая проверку градиентов методом конечных разностей:

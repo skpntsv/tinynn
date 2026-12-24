@@ -53,7 +53,7 @@ def test_activation_gradient_matches_central_differences(activation):
     np.testing.assert_allclose(dx, numerical, rtol=1e-7, atol=1e-9)
 
 
-@pytest.mark.parametrize("activation", [nn.Sigmoid, nn.Tanh])
+@pytest.mark.parametrize("activation", [nn.ReLU, nn.Sigmoid, nn.Tanh])
 def test_activation_requires_forward_and_matching_shapes(activation):
     layer = activation()
     with pytest.raises(RuntimeError, match="forward"):

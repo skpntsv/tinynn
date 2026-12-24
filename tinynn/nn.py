@@ -55,6 +55,10 @@ class _Activation:
     def parameters(self) -> tuple[()]:
         return ()
 
+    def _check_input(self, x: np.ndarray) -> None:
+        if x.ndim != 2:
+            raise ValueError(f"Expected x of shape (batch, features), got {x.shape}")
+
     def _output_for_backward(self, dy: np.ndarray) -> np.ndarray:
         if self._output is None:
             raise RuntimeError("Call forward before backward")
@@ -69,8 +73,7 @@ class Sigmoid(_Activation):
     """Apply the logistic sigmoid to each element."""
 
     def forward(self, x: np.ndarray) -> np.ndarray:
-        if x.ndim != 2:
-            raise ValueError(f"Expected x of shape (batch, features), got {x.shape}")
+        self._check_input(x)
 
         # A nonpositive exponent keeps the exponential bounded by 1.
         x = x.astype(float, copy=False)
@@ -87,12 +90,48 @@ class Tanh(_Activation):
     """Apply the hyperbolic tangent to each element."""
 
     def forward(self, x: np.ndarray) -> np.ndarray:
-        if x.ndim != 2:
-            raise ValueError(f"Expected x of shape (batch, features), got {x.shape}")
-
+        self._check_input(x)
         self._output = np.tanh(x, dtype=float)
         return self._output
 
     def backward(self, dy: np.ndarray) -> np.ndarray:
         y = self._output_for_backward(dy)
         return dy * (1 - y**2)
+
+
+class ReLU(_Activation):
+    """Keep positive values and use a zero derivative at zero."""
+
+    def forward(self, x: np.ndarray) -> np.ndarray:
+        self._check_input(x)
+        self._output = np.maximum(x, 0)
+        return self._output
+
+    def backward(self, dy: np.ndarray) -> np.ndarray:
+        y = self._output_for_backward(dy)
+        return dy * (y > 0)
+
+
+class Sequential:
+    """Chain layers and propagate gradients in reverse order."""
+
+    def __init__(self, *layers):
+        if not layers:
+            raise ValueError("Expected at least one layer")
+        # A second use would overwrite the first forward pass's cache.
+        if len(set(layers)) != len(layers):
+            raise ValueError("Use a separate layer instance at each position")
+        self.layers = layers
+
+    def parameters(self) -> tuple[Parameter, ...]:
+        return tuple(param for layer in self.layers for param in layer.parameters())
+
+    def forward(self, x: np.ndarray) -> np.ndarray:
+        for layer in self.layers:
+            x = layer.forward(x)
+        return x
+
+    def backward(self, dy: np.ndarray) -> np.ndarray:
+        for layer in reversed(self.layers):
+            dy = layer.backward(dy)
+        return dy

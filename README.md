@@ -138,6 +138,40 @@ for layer in (nn.Sigmoid(), nn.Tanh()):
 При отрицательном `x` получаем `z / (1 + z)`, при остальных значениях —
 `1 / (1 + z)`. В обоих случаях `z` лежит в пределах от `0` до `1`.
 
+## Обучение прямой с SGD
+
+Пусть сеть получает три пары чисел: `(-1, -1)`, `(0, 1)` и `(1, 3)`.
+Нужно подобрать коэффициенты прямой `y = wx + b`. Начнём с нулевых
+коэффициентов и на каждом шаге будем вычитать из параметра его градиент,
+умноженный на скорость обучения `lr`.
+
+```python
+import numpy as np
+from tinynn import nn, optim
+from tinynn.losses import MSELoss
+
+x = np.array([[-1.0], [0.0], [1.0]])
+target = np.array([[-1.0], [1.0], [3.0]])
+model = nn.Linear(1, 1)
+model.weight.data.fill(0)
+model.bias.data.fill(0)
+criterion = MSELoss()
+optimizer = optim.SGD(model.parameters(), lr=0.1)
+
+for epoch in range(100):
+    prediction = model.forward(x)
+    loss = criterion.forward(prediction, target)
+    model.backward(criterion.backward())
+    optimizer.step()
+
+print(model.weight.data.item(), model.bias.data.item())  # ≈ 2 и 1
+```
+
+На первом шаге `dw = -8/3`, `db = -2`. После `step()` получаем `w ≈ 0.267`,
+`b = 0.2`. Каждый следующий `backward()` записывает градиенты заново.
+Здесь один шаг использует все три объекта. Если брать случайные мини-батчи,
+то же правило обновления даёт стохастический градиентный спуск (SGD).
+
 ## Тесты
 
 Запустить тесты, включая проверку градиентов методом конечных разностей:

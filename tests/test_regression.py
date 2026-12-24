@@ -3,7 +3,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from experiments.regression import fit
+from experiments.regression import fit, metrics, train_predict
 from tinynn import nn, optim
 
 from .gradients import assert_gradient
@@ -95,3 +95,37 @@ def test_fit_rejects_invalid_batches(rows, targets, epochs, batch):
             batch_size=batch,
             rng=np.random.default_rng(42),
         )
+
+
+def test_train_predict_uses_training_statistics_and_inverts_target_scaling():
+    x_train = np.array([[1.0, 4.0], [5.0, 6.0]])
+    y_train = np.array([[2.0], [6.0]])
+    x_eval = np.array([[7.0, 9.0]])
+    prediction, history = train_predict(
+        x_train, y_train, x_eval, (3,), 0.01, epochs=2, batch_size=1
+    )
+
+    # Training means: (3, 5) and 4. Population standard deviations: (2, 1) and 2.
+    rng = np.random.RandomState(42)
+    model = nn.Sequential(nn.Linear(2, 3, rng=rng), nn.ReLU(), nn.Linear(3, 1, rng=rng))
+    expected = fit(
+        model,
+        optim.Adam(model.parameters(), lr=0.01),
+        np.array([[-1.0, -1.0], [1.0, 1.0]]),
+        np.array([[-1.0], [1.0]]),
+        epochs=2,
+        batch_size=1,
+        rng=rng,
+    )
+    np.testing.assert_allclose(history, expected)
+    np.testing.assert_allclose(prediction, 4 + 2 * model.forward(np.array([[2.0, 4.0]])))
+
+
+def test_housing_metrics_use_original_units_and_fractional_mape():
+    actual = np.array([[1.0], [3.0]])
+    prediction = np.array([[2.0], [1.0]])
+    assert metrics(actual, prediction) == pytest.approx(
+        {"MSE": 2.5, "RMSE": np.sqrt(2.5), "MAE": 1.5, "MAPE": 5 / 6, "R2": -1.5}
+    )
+    with pytest.raises(ValueError):
+        metrics(actual, prediction.ravel())

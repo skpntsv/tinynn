@@ -1,0 +1,48 @@
+import numpy as np
+
+
+class Parameter:
+    """A trainable array and the gradient from the latest backward pass."""
+
+    def __init__(self, data: np.ndarray):
+        self.data = data
+        self.grad = np.zeros_like(data)
+
+
+class Linear:
+    """Apply y = x @ weight.T + bias to a batch of rows."""
+
+    def __init__(self, in_features: int, out_features: int, *, rng=None):
+        if rng is None:
+            rng = np.random.default_rng()
+
+        limit = np.sqrt(6 / (in_features + out_features))
+        # Draw weights in input order to reproduce the regression experiment.
+        weights = rng.uniform(-limit, limit, (in_features, out_features))
+        self.weight = Parameter(weights.T)
+        self.bias = Parameter(rng.uniform(-limit, limit, out_features))
+        self._x = None
+
+    def parameters(self) -> tuple[Parameter, Parameter]:
+        return self.weight, self.bias
+
+    def forward(self, x: np.ndarray) -> np.ndarray:
+        in_features = self.weight.data.shape[1]
+        if x.ndim != 2 or x.shape[1] != in_features:
+            raise ValueError(f"Expected x of shape (batch, {in_features}), got {x.shape}")
+
+        self._x = x
+        return x @ self.weight.data.T + self.bias.data
+
+    def backward(self, dy: np.ndarray) -> np.ndarray:
+        if self._x is None:
+            raise RuntimeError("Call forward before backward")
+        expected = (self._x.shape[0], self.weight.data.shape[0])
+        if dy.shape != expected:
+            raise ValueError(f"Expected dy of shape {expected}, got {dy.shape}")
+
+        # Promote integer gradients before the products and sums can overflow.
+        dy = dy.astype(self.weight.data.dtype, copy=False)
+        self.weight.grad[:] = dy.T @ self._x
+        self.bias.grad[:] = dy.sum(axis=0)
+        return dy @ self.weight.data

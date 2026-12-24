@@ -68,4 +68,42 @@ print(layer.bias.grad)    # [2.]
 `dX` предыдущему слою и перезаписывает градиенты параметров. Метод
 `parameters()` возвращает сами параметры `weight` и `bias`.
 
-Проверить пример и градиенты методом конечных разностей: `python -m pytest -q`.
+## Среднеквадратичная ошибка (MSELoss)
+
+Возьмём тот же слой и добавим второй объект. Предсказания равны `12` и `5`,
+правильные ответы — `11` и `8`. Ошибки составят `1` и `−3`, а среднее
+их квадратов — `(1² + (−3)²) / 2 = 5`.
+
+```python
+from tinynn.losses import MSELoss
+
+criterion = MSELoss()
+x = np.array([[1.0, 2.0], [0.0, 1.0]])
+target = np.array([[11.0], [8.0]])
+
+prediction = layer.forward(x)
+loss = criterion.forward(prediction, target)
+dy = criterion.backward()
+dx = layer.backward(dy)
+
+print(loss)               # 5.0
+print(dy.ravel())         # [ 1. -3.]
+print(layer.weight.grad)  # [[ 1. -1.]]
+```
+
+Для каждого предсказания $\hat y_i$ обозначим ошибку через
+$e_i = \hat y_i - y_i$. Производная квадрата ошибки равна $2e_i$,
+а усреднение добавляет множитель $1/N$:
+
+$$
+L = \frac{1}{N}\sum_{i=1}^{N}e_i^2, \qquad
+\frac{\partial L}{\partial \hat y_i} = \frac{2e_i}{N}.
+$$
+
+`prediction` и `target` должны иметь одинаковую форму `(batch, outputs)`.
+Здесь `N` — число всех элементов: для трёх объектов с двумя выходами `N = 6`.
+`MSELoss.backward()` уже учитывает деление на `N`, поэтому `Linear.backward()`
+просто суммирует вклады объектов в градиенты параметров.
+
+Запустить тесты, включая проверку градиентов методом конечных разностей:
+`python -m pytest -q`.

@@ -118,10 +118,18 @@ class Sequential:
     def __init__(self, *layers):
         if not layers:
             raise ValueError("Expected at least one layer")
-        # A second use would overwrite the first forward pass's cache.
-        if len(set(layers)) != len(layers):
-            raise ValueError("Use a separate layer instance at each position")
         self.layers = layers
+
+        # A second use would overwrite the first forward pass's cache.
+        seen = set()
+        pending = list(layers)
+        while pending:
+            layer = pending.pop()
+            if id(layer) in seen:
+                raise ValueError("Use a separate layer instance at each position")
+            seen.add(id(layer))
+            if isinstance(layer, Sequential):
+                pending.extend(layer.layers)
 
     def parameters(self) -> tuple[Parameter, ...]:
         return tuple(param for layer in self.layers for param in layer.parameters())

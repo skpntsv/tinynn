@@ -25,15 +25,31 @@ def test_sequential_requires_distinct_layers():
         nn.Sequential(layer, nn.Tanh(), layer)
 
 
+def test_sequential_rejects_reuse_across_nested_blocks():
+    layer = nn.Linear(2, 2)
+    with pytest.raises(ValueError):
+        nn.Sequential(nn.Sequential(layer), layer)
+
+    activation = nn.ReLU()
+    left = nn.Sequential(nn.Sequential(activation))
+    right = nn.Sequential(layer, activation)
+    with pytest.raises(ValueError):
+        nn.Sequential(left, right)
+
+
+@pytest.mark.parametrize("nested", [False, True])
 @pytest.mark.parametrize("activation", [nn.ReLU, nn.Sigmoid, nn.Tanh])
-def test_network_gradients_match_central_differences(activation):
+def test_network_gradients_match_central_differences(activation, nested):
     hidden = nn.Linear(2, 3)
     hidden.weight.data[:] = [[1, 0], [0, 1], [1, -1]]
     hidden.bias.data[:] = [0.5, 0.5, -0.5]
     output = nn.Linear(3, 1)
     output.weight.data[:] = [[0.5, -1, 2]]
     output.bias.data[:] = [0.25]
-    model = nn.Sequential(hidden, activation(), output)
+    if nested:
+        model = nn.Sequential(nn.Sequential(hidden, activation()), output)
+    else:
+        model = nn.Sequential(hidden, activation(), output)
     assert model.parameters() == (*hidden.parameters(), *output.parameters())
 
     x = np.array([[1.0, -2.0], [-1.0, 1.0]])

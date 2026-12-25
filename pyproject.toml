@@ -12,7 +12,7 @@ dependencies = ["numpy"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
-experiments = ["scikit-learn", "matplotlib", "ipykernel", "nbconvert"]
+experiments = ["scikit-learn", "matplotlib", "pandas", "ipykernel", "nbconvert"]
 
 [tool.setuptools]
 packages = ["tinynn"]

@@ -16,11 +16,10 @@ class Linear:
         if rng is None:
             rng = np.random.default_rng()
 
-        limit = np.sqrt(6 / (in_features + out_features))
-        # Draw weights in input order to reproduce the regression experiment.
-        weights = rng.uniform(-limit, limit, (in_features, out_features))
+        # Draw in input order, then store one row per output neuron.
+        weights = rng.uniform(-1, 1, (in_features, out_features))
         self.weight = Parameter(weights.T)
-        self.bias = Parameter(rng.uniform(-limit, limit, out_features))
+        self.bias = Parameter(np.zeros(out_features))
         self._x = None
 
     def parameters(self) -> tuple[Parameter, Parameter]:
@@ -143,3 +142,21 @@ class Sequential:
         for layer in reversed(self.layers):
             dy = layer.backward(dy)
         return dy
+
+    def fit(self, x, y, criterion, optimizer, *, epochs: int, history_every: int = 100):
+        """Take one full-batch step per epoch and return (epoch, parameters) snapshots."""
+        if epochs <= 0 or history_every <= 0:
+            raise ValueError("Epoch count and snapshot interval must be positive")
+
+        def snapshot():
+            return tuple(param.data.copy() for param in self.parameters())
+
+        history = [(0, snapshot())]
+        for epoch in range(1, epochs + 1):
+            prediction = self.forward(x)
+            criterion.forward(prediction, y)
+            self.backward(criterion.backward())
+            optimizer.step()
+            if epoch % history_every == 0 or epoch == epochs:
+                history.append((epoch, snapshot()))
+        return history

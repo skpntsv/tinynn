@@ -1,25 +1,36 @@
 import numpy as np
 import pytest
 
-from experiments.regression import fit, metrics, train_predict
 from tinynn import nn, optim
+from tinynn.losses import MSELoss
 
 
-def test_sgd_with_partial_batch():
-    model = nn.Linear(1, 1)
-    model.weight.data.fill(0)
-    model.bias.data.fill(0)
+def test_linear_draws_weights_in_layer_order_with_zero_bias():
+    rng = np.random.default_rng(7000)
+    expected = np.random.default_rng(7000)
+    for inputs, outputs in [(1, 2), (2, 3), (3, 1)]:
+        layer = nn.Linear(inputs, outputs, rng=rng)
+        weights = expected.uniform(-1, 1, (inputs, outputs))
+        np.testing.assert_array_equal(layer.weight.data, weights.T)
+        np.testing.assert_array_equal(layer.bias.data, np.zeros(outputs))
+
+
+def test_fit_takes_one_full_mse_step():
+    layer = nn.Linear(1, 1)
+    layer.weight.data.fill(1)
+    model = nn.Sequential(layer)
     optimizer = optim.SGD(model.parameters(), lr=0.1)
-    x = np.full((3, 1), 2.0)
-    y = np.ones((3, 1))
-    history = fit(
-        model, optimizer, x, y, epochs=1, batch_size=2, rng=np.random.default_rng(42)
-    )
+    x = np.array([[1.0], [2.0]])
+    y = np.array([[2.0], [4.0]])
+    history = model.fit(x, y, MSELoss(), optimizer, epochs=1)
 
-    # Two identical samples give loss 0.5, the last gives 0.125 after one step.
-    assert history == pytest.approx([(2 * 0.5 + 0.125) / 3])
-    np.testing.assert_allclose(model.weight.data, [[0.3]])
-    np.testing.assert_allclose(model.bias.data, [0.15])
+    # Errors -1 and -2 give dw = -5 and db = -3.
+    np.testing.assert_allclose(layer.weight.data, [[1.5]])
+    np.testing.assert_allclose(layer.bias.data, [0.3])
+    assert [epoch for epoch, _ in history] == [0, 1]
+    initial_weight, initial_bias = history[0][1]
+    np.testing.assert_array_equal(initial_weight, [[1]])
+    np.testing.assert_array_equal(initial_bias, [0])
 
 
 def test_adam_corrects_both_moments():
@@ -35,11 +46,15 @@ def test_adam_corrects_both_moments():
     assert param.data.item() == pytest.approx(0.9 + 0.1 / 3)
 
 
-def test_regression_learns_a_line():
-    x = np.arange(1.0, 10.0)[:, None]
+def test_fit_learns_a_line_and_records_parameter_copies():
+    model = nn.Sequential(nn.Linear(1, 1, rng=np.random.default_rng(42)))
+    x = np.array([[-1.0], [0.0], [1.0]])
     y = 2 * x + 1
-    prediction, history = train_predict(
-        x[::2], y[::2], x[1::2], (8,), 0.02, epochs=100, batch_size=3
-    )
-    assert len(history) == 100
-    assert metrics(y[1::2], prediction)["RMSE"] < 0.05
+    optimizer = optim.SGD(model.parameters(), lr=0.1)
+    history = model.fit(x, y, MSELoss(), optimizer, epochs=200)
+
+    assert [epoch for epoch, _ in history] == [0, 100, 200]
+    np.testing.assert_allclose(model.forward(x), y)
+    for saved, param in zip(history[-1][1], model.parameters(), strict=True):
+        np.testing.assert_array_equal(saved, param.data)
+        assert not np.shares_memory(saved, param.data)
